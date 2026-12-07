@@ -662,6 +662,55 @@ def test_citation_hallucination_parsing(
     assert result.hallucinations == exp_hallucination
 
 
+def test_multiple_citations_spans():
+    """
+    Regression test: with more than one citation, every citation must get the
+    context span of its own document and a response span that covers only the
+    sentence it cites.
+    """
+    docs = [
+        {"doc_id": "1", "text": "Some say that dogs bark at night."},
+        {"doc_id": "2", "text": "It is well known that cats meow in the day."},
+    ]
+    chat_completion = Granite33ChatCompletion(
+        messages=[msg], extra_body={"documents": docs}
+    )
+    chat_completion.extra_body.chat_template_kwargs = Granite3Kwargs(
+        controls=Granite3Controls(citations=True)
+    )
+    cite_1 = '<|start_of_cite|>{"document_id": "1"}<|end_of_cite|>'
+    cite_2 = '<|start_of_cite|>{"document_id": "2"}<|end_of_cite|>'
+    # Blank lines between citation entries, as the model sometimes produces.
+    model_output = (
+        f"Dogs bark at night {cite_1}. Cats meow in the day {cite_2}."
+        f"\n\n{constants.CITATIONS_START}\n\n"
+        f'1: "dogs bark at night"\n\n2: "cats meow in the day"\n\n'
+    )
+
+    result = Granite33OutputProcessor().transform(model_output, chat_completion)
+
+    assert result.content == "Dogs bark at night . Cats meow in the day ."
+    assert len(result.citations) == 2
+    expected = [
+        ("1", "dogs bark at night", "Dogs bark at night ."),
+        ("2", "cats meow in the day", "Cats meow in the day ."),
+    ]
+    for citation, (doc_id, context_text, response_text) in zip(
+        result.citations, expected, strict=True
+    ):
+        doc_text = next(d["text"] for d in docs if d["doc_id"] == doc_id)
+        assert citation.doc_id == doc_id
+        assert citation.context_text == context_text
+        assert (
+            doc_text[citation.context_begin : citation.context_end] == context_text
+        )
+        assert citation.response_text == response_text
+        assert (
+            result.content[citation.response_begin : citation.response_end]
+            == response_text
+        )
+
+
 def test_sanitize_input_string(
     input_json_str_sanitize: list[str],
 ):
