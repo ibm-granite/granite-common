@@ -701,9 +701,7 @@ def test_multiple_citations_spans():
         doc_text = next(d["text"] for d in docs if d["doc_id"] == doc_id)
         assert citation.doc_id == doc_id
         assert citation.context_text == context_text
-        assert (
-            doc_text[citation.context_begin : citation.context_end] == context_text
-        )
+        assert doc_text[citation.context_begin : citation.context_end] == context_text
         assert citation.response_text == response_text
         assert (
             result.content[citation.response_begin : citation.response_end]
