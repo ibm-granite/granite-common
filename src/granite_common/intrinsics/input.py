@@ -287,14 +287,19 @@ class IntrinsicsRewriter(ChatCompletionRewriter):
         """
         # Mark sentence boundaries in the last message.
         if "last_message" in self.sentence_boundaries:
-            messages = chat_completion.messages.copy()  # Do not modify input!
+            # Do not modify input! The list copy below is shallow, so replace the last
+            # message with a modified copy instead of assigning to its content field,
+            # which would rewrite the caller's message object.
+            messages = chat_completion.messages.copy()
             last_message_as_sentences = list(
                 self.sentence_splitter.tokenize(messages[-1].content)
             )
             rewritten_last_message_text = mark_sentence_boundaries(
                 [last_message_as_sentences], self.sentence_boundaries["last_message"]
             )[0]
-            messages[-1].content = rewritten_last_message_text
+            messages[-1] = messages[-1].model_copy(
+                update={"content": rewritten_last_message_text}
+            )
             chat_completion = chat_completion.model_copy(update={"messages": messages})
 
         # Mark sentence boundaries in documents if present
