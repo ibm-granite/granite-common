@@ -78,8 +78,9 @@ def _parse_citations_text(citations_text: str) -> list[dict]:
 
     citations = []
 
-    # Find citations in the response
-    pattern = r"(\d+):(.+)"
+    # Find citations in the response. Each citation sits on its own line and starts
+    # with the ID of the cited document.
+    pattern = r"(?m)^\s*(\d+):(.*)"
     matches_iter = re.finditer(pattern, citations_text)
     matches = []
     for match in matches_iter:
@@ -107,7 +108,6 @@ def _parse_citations_text(citations_text: str) -> list[dict]:
         # Within the citation text, extract the citation components
         # (citation ID, doc ID, context text)
         # Use ?s flag to include newlines in match
-        pattern = r"(\d+):(.+)"
         matches_iter = re.finditer(
             pattern,
             citation_str,
@@ -116,8 +116,11 @@ def _parse_citations_text(citations_text: str) -> list[dict]:
         for match in matches_iter:
             context_text = match.group(2).strip().strip('"')
 
+            # The citation ID must be the position of this citation in the
+            # citations section, so that it lines up with the "citation_id" that
+            # _get_docs_from_citations() assigns to the corresponding document entry.
             cur_citation = {
-                "citation_id": str(idx),
+                "citation_id": str(len(citations)),
                 "doc_id": match.group(1),
                 "context_text": context_text,
             }
@@ -230,7 +233,7 @@ def _add_citation_response_spans(
 
         citation["response_text"] = response_text
         citation["response_begin"] = index
-        citation["response_end"] = index + len(response_text_without_citations)
+        citation["response_end"] = index + len(response_text)
 
     return augmented_citation_info
 
@@ -248,7 +251,7 @@ def _get_docs_from_citations(docs: str) -> list[dict]:
     doc_dicts = []
     if not docs or docs.isspace():
         return doc_dicts
-    for i, line in enumerate(docs.splitlines()):
+    for line in docs.splitlines():
         if not line or line.isspace():
             continue
         line_split = line.split(":", maxsplit=1)
@@ -261,8 +264,12 @@ def _get_docs_from_citations(docs: str) -> list[dict]:
             continue
         text = line_split[1].strip().strip('"')
 
-        # Using line index as citation_id
-        doc_dicts.append({"citation_id": str(i), "doc_id": doc_id, "text": text})
+        # Use the position of the entry among the citations as citation_id. This
+        # must match the "citation_id" assigned by _parse_citations_text(), which
+        # does not count blank or malformed lines.
+        doc_dicts.append(
+            {"citation_id": str(len(doc_dicts)), "doc_id": doc_id, "text": text}
+        )
     return doc_dicts
 
 
