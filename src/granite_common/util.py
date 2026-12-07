@@ -333,15 +333,15 @@ def generate_with_transformers(
     for i in range(num_responses):
         response_tokens = generated_tokens[i]
 
-        if tokenizer.eos_token_id in response_tokens:
-            # Strip off everything after the first EOS token.
-            # Pytorch syntax for finding the first EOS is a bit funky.
-            eos_ix = (
-                (response_tokens == tokenizer.eos_token_id)
-                .nonzero(as_tuple=True)[0]
-                .item()
-            )
-            response_tokens = response_tokens[:eos_ix]
+        # Strip off the first EOS token and everything after it. When generating
+        # more than one sequence, generate() pads sequences that finished early out to
+        # the length of the longest one. Many tokenizers (including Granite's) use the
+        # EOS token as the padding token, so there may be several EOS tokens here.
+        eos_positions = (response_tokens == tokenizer.eos_token_id).nonzero(
+            as_tuple=True
+        )[0]
+        if len(eos_positions) > 0:
+            response_tokens = response_tokens[: eos_positions[0].item()]
 
         response_string = tokenizer.decode(response_tokens)
 
@@ -359,7 +359,9 @@ def generate_with_transformers(
                 [len(s) for s in tokenizer.batch_decode(list_of_singleton_lists)]
             )
         )
-        begins = [0] + ends[:-1]
+        # Begin offset of each token is the end offset of the previous token.
+        # Note that response_tokens may be empty if the model generated EOS first.
+        begins = ([0] + ends)[: len(ends)]
         token_offsets = list(zip(begins, ends, strict=True))
 
         if generated_scores is None:
