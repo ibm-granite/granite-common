@@ -708,7 +708,12 @@ class DropDuplicates(InPlaceTransformation):
                         f"deduplication be present in all rows. "
                         f"Element is: {element}"
                     )
-            key = (element[t] for t in self.target_fields)
+            # The key must be hashable and compare by value. Serialize each field so
+            # that list- or object-valued fields also work, and so that values that
+            # are equal in Python but different in JSON (1, 1.0, true) stay distinct.
+            key = tuple(
+                json.dumps(element[t], sort_keys=True) for t in self.target_fields
+            )
             key_to_record[key] = element
         return list(key_to_record.values())
 
