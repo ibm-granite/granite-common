@@ -113,9 +113,9 @@ You are Granite, developed by IBM."""
             # The following is a guess; we have no example data for this case.
             result["hallucinations"] = True
         if controls.length is not None:
-            result["length"] = chat_completion.controls.length
+            result["length"] = controls.length
         if controls.originality is not None:
-            result["originality"] = chat_completion.controls.originality
+            result["originality"] = controls.originality
 
         if len(result) == 0:
             return None

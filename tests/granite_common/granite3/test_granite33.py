@@ -73,6 +73,19 @@ INPUT_JSON_STRS = {
     }
 }
 """,
+    "length_originality": """
+{
+    "messages":
+    [
+        {"role": "user", "content": "What is a rainbow?"}
+    ],
+    "extra_body": {
+        "chat_template_kwargs": {
+            "controls": {"length": "short", "originality": "abstractive"}
+        }
+    }
+}
+""",
     "custom_system_prompt": """
 {
     "messages":
