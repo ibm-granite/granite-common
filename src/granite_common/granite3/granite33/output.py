@@ -445,7 +445,10 @@ def _parse_model_output(
     # Issue #173, no controls were specified but old citations and hallications
     # format sometimes appear in the output.
     # Clean the response text of these old controls format.
-    if chat_completion.controls is None:
+    # Note that controls() is a method that returns an empty controls record when
+    # the request has none, so check the flags that turn on these output sections.
+    controls = chat_completion.controls()
+    if not (controls.citations or controls.hallucinations):
         response_text_without_controls = _remove_controls_output_from_response_text(
             model_output
         )
