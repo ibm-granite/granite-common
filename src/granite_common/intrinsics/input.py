@@ -73,6 +73,38 @@ def mark_sentence_boundaries(
     return result
 
 
+def mark_sentence_spans(
+    text: str, spans: list[tuple[int, int]], tag_prefix: str, index: int = 0
+) -> tuple[str, int]:
+    """
+    Insert a tag in the form ``<[prefix][number]>`` at the beginning of each sentence
+    of ``text``, leaving all other characters of ``text`` untouched.
+
+    Unlike :func:`mark_sentence_boundaries`, this function keeps the original
+    whitespace between sentences (newlines, multiple spaces). Removing the tags from
+    the result gives back ``text`` exactly, so offsets computed on the untagged text
+    during output processing line up with the caller's original string.
+
+    :param text: Original text
+    :param spans: ``(begin, end)`` offsets of the sentences in ``text``, in order, as
+        returned by a sentence splitter's ``span_tokenize()`` method.
+    :param tag_prefix: String to place before the number part of each tagged
+        sentence boundary.
+    :param index: Number to use for the first sentence
+
+    :returns: Tuple of tagged text and next unused sentence number
+    """
+    pieces = []
+    position = 0
+    for begin, _ in spans:
+        pieces.append(text[position:begin])
+        pieces.append(sentence_delimiter(tag_prefix, index))
+        index += 1
+        position = begin
+    pieces.append(text[position:])
+    return "".join(pieces), index
+
+
 def move_documents_to_message(
     chat_completion: ChatCompletion | dict, how: str = "string"
 ) -> ChatCompletion | dict:
@@ -288,12 +320,12 @@ class IntrinsicsRewriter(ChatCompletionRewriter):
         # Mark sentence boundaries in the last message.
         if "last_message" in self.sentence_boundaries:
             messages = chat_completion.messages.copy()  # Do not modify input!
-            last_message_as_sentences = list(
-                self.sentence_splitter.tokenize(messages[-1].content)
+            last_message_text = messages[-1].content
+            rewritten_last_message_text, _ = mark_sentence_spans(
+                last_message_text,
+                list(self.sentence_splitter.span_tokenize(last_message_text)),
+                self.sentence_boundaries["last_message"],
             )
-            rewritten_last_message_text = mark_sentence_boundaries(
-                [last_message_as_sentences], self.sentence_boundaries["last_message"]
-            )[0]
             messages[-1].content = rewritten_last_message_text
             chat_completion = chat_completion.model_copy(update={"messages": messages})
 
@@ -302,23 +334,19 @@ class IntrinsicsRewriter(ChatCompletionRewriter):
             chat_completion.extra_body.documents
             and "documents" in self.sentence_boundaries
         ):
-            docs_as_sentences = [
-                list(self.sentence_splitter.tokenize(d.text))
-                for d in chat_completion.extra_body.documents
-            ]
             # The documents input to the model consists of the original documents
             # with each sentence boundary marked with <c0>, <c1>, ... <ck-1>,
             # where `k` is the number of sentences in ALL documents.
-            rewritten_docs = [
-                doc.model_copy(update={"text": text})
-                for doc, text in zip(
-                    chat_completion.extra_body.documents,
-                    mark_sentence_boundaries(
-                        docs_as_sentences, self.sentence_boundaries["documents"]
-                    ),
-                    strict=True,
+            rewritten_docs = []
+            next_index = 0
+            for doc in chat_completion.extra_body.documents:
+                rewritten_text, next_index = mark_sentence_spans(
+                    doc.text,
+                    list(self.sentence_splitter.span_tokenize(doc.text)),
+                    self.sentence_boundaries["documents"],
+                    next_index,
                 )
-            ]
+                rewritten_docs.append(doc.model_copy(update={"text": rewritten_text}))
             # Don't modify original input
             extra_body = chat_completion.extra_body.model_copy(
                 update={"documents": rewritten_docs}
