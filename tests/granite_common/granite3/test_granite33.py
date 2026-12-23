@@ -662,6 +662,36 @@ def test_citation_hallucination_parsing(
     assert result.hallucinations == exp_hallucination
 
 
+@pytest.mark.parametrize(
+    "extra_body",
+    [
+        # No controls at all
+        {"documents": [{"doc_id": "1", "text": "Dog info"}]},
+        # Controls present, but neither citations nor hallucinations requested
+        {
+            "documents": [{"doc_id": "1", "text": "Dog info"}],
+            "chat_template_kwargs": {"controls": {"length": "short"}},
+        },
+    ],
+)
+def test_unrequested_controls_output_is_removed(extra_body):
+    """If citations and hallucinations were not requested, any citation or
+    hallucination output that the model produces anyway (issue #173) is stripped from
+    the response and not parsed into citations/hallucinations."""
+    chat_completion = Granite33ChatCompletion(messages=[msg], extra_body=extra_body)
+    model_output = (
+        f'{no_constituent_output} {{"document_id": "1"}}\n\n'
+        f"{constants.CITATIONS_START}\n\n{citation_example}\n\n"
+        f"{constants.HALLUCINATIONS_START}\n\n{hallucination_example}\n\n"
+    )
+
+    result = Granite33OutputProcessor().transform(model_output, chat_completion)
+    assert result.content == no_constituent_output
+    assert result.citations is None
+    assert result.documents is None
+    assert result.hallucinations is None
+
+
 def test_sanitize_input_string(
     input_json_str_sanitize: list[str],
 ):
