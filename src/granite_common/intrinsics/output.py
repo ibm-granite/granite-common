@@ -406,7 +406,9 @@ def _desplit_sentences(
             f"First sentence delimiter '{delimiter}' not found in "
             f"target string '{target_text}'"
         )
-    begin = 0
+    # Any text before the first delimiter is untagged text that precedes the first
+    # sentence (i.e. leading whitespace), so the first sentence begins after it.
+    begin = delimiter_loc
     tagged_begin = delimiter_loc + len(delimiter)
 
     while True:
